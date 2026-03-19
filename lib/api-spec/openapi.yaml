@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CELO Wallet Monitor API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: wallets
+    description: Wallet monitoring operations
 paths:
   /healthz:
     get:
@@ -24,6 +25,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /wallets/balances:
+    get:
+      operationId: getWalletBalances
+      tags: [wallets]
+      summary: Get all wallet balances
+      description: Returns current balances for all monitored wallets
+      responses:
+        "200":
+          description: Wallet balances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalances"
+  /wallets/transactions/recent:
+    get:
+      operationId: getRecentTransactions
+      tags: [wallets]
+      summary: Get recent large transactions
+      description: Returns recent incoming transactions >= $1000 for USA and Eropa wallets
+      responses:
+        "200":
+          description: Recent transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecentTransactions"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +60,72 @@ components:
           type: string
       required:
         - status
-
+    WalletInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        balanceUSD:
+          type: number
+        balanceRaw:
+          type: string
+        lastUpdated:
+          type: string
+      required:
+        - name
+        - address
+        - balanceUSD
+        - balanceRaw
+        - lastUpdated
+    WalletBalances:
+      type: object
+      properties:
+        depo:
+          $ref: "#/components/schemas/WalletInfo"
+        usa:
+          $ref: "#/components/schemas/WalletInfo"
+        eropa:
+          $ref: "#/components/schemas/WalletInfo"
+        lastPolled:
+          type: string
+      required:
+        - depo
+        - usa
+        - eropa
+        - lastPolled
+    Transaction:
+      type: object
+      properties:
+        wallet:
+          type: string
+        hash:
+          type: string
+        amountUSD:
+          type: number
+        amountRaw:
+          type: string
+        timestamp:
+          type: string
+        from:
+          type: string
+      required:
+        - wallet
+        - hash
+        - amountUSD
+        - amountRaw
+        - timestamp
+        - from
+    RecentTransactions:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        lastChecked:
+          type: string
+      required:
+        - transactions
+        - lastChecked

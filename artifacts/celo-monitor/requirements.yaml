@@ -1,0 +1,10 @@
+packages:
+  "framer-motion": "For stunning banner entry/exit animations and pulsing live indicators"
+  "date-fns": "For elegant relative time formatting of last updated timestamps"
+  "clsx": "Utility for constructing CSS class strings"
+  "tailwind-merge": "Utility for merging tailwind classes without style conflicts"
+
+notes:
+  - Application relies on /api/wallets/balances and /api/wallets/transactions/recent
+  - Requires user interaction overlay on first load to allow autoplaying audio
+  - Audio files USA.mp3 and EROPA.mp3 must be served statically from public/
