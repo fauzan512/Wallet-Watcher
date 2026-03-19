@@ -10,6 +10,7 @@ const KNOWN_TOKENS: { address: string; symbol: string; decimals: number; isStabl
 ];
 
 const DEPO_TOKEN = "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e";
+const USDC_TOKEN = "0xceba9300f2b948710d2653dd7b07f33a8b32118c";
 
 const WALLETS = {
   depo: {
@@ -21,14 +22,14 @@ const WALLETS = {
   usa: {
     name: "Wallet USA",
     address: "0x74667d9edd871150ce38ebc26355758ba31f44b5",
-    tokenAddress: null,
-    isToken: false,
+    tokenAddress: USDC_TOKEN,
+    isToken: true,
   },
   eropa: {
     name: "Wallet Eropa",
     address: "0x65cc602e616ca786bdb4bab00a6272060f0082fb",
-    tokenAddress: null,
-    isToken: false,
+    tokenAddress: USDC_TOKEN,
+    isToken: true,
   },
 } as const;
 
@@ -136,37 +137,10 @@ async function fetchNativeBalance(address: string): Promise<number> {
   }
 }
 
-async function fetchTotalUSDBalance(address: string, isDepo: boolean, depoTokenAddress?: string): Promise<{ usd: number; raw: string }> {
-  if (isDepo && depoTokenAddress) {
-    const bal = await fetchTokenBalance(address, depoTokenAddress, 6);
-    const rawVal = Math.round(bal * 1e6).toString();
-    return { usd: bal, raw: rawVal };
-  }
-
-  const [nativeCelo, ...tokenBalances] = await Promise.all([
-    fetchNativeBalance(address),
-    ...KNOWN_TOKENS.map(async (token) => {
-      const bal = await fetchTokenBalance(address, token.address, token.decimals);
-      let usd = 0;
-      if (token.isStable) {
-        if (token.symbol === "cEUR") {
-          usd = bal * eurUsdRate;
-        } else {
-          usd = bal;
-        }
-      } else {
-        usd = bal * celoUsdPrice;
-      }
-      return { bal, usd, symbol: token.symbol };
-    }),
-  ]);
-
-  const nativeUSD = nativeCelo * celoUsdPrice;
-  const tokensUSD = tokenBalances.reduce((sum, t) => sum + t.usd, 0);
-  const totalUSD = nativeUSD + tokensUSD;
-  const raw = Math.round(nativeCelo * 1e18).toString();
-
-  return { usd: totalUSD, raw };
+async function fetchUSDCBalance(address: string, tokenAddress: string): Promise<{ usd: number; raw: string }> {
+  const bal = await fetchTokenBalance(address, tokenAddress, 6);
+  const rawVal = Math.round(bal * 1e6).toString();
+  return { usd: bal, raw: rawVal };
 }
 
 async function getLatestBlock(): Promise<number> {
@@ -200,6 +174,7 @@ async function getTxFrom(txHash: string): Promise<string> {
 async function checkIncomingERC20Transfers(
   walletKey: WalletKey,
   address: string,
+  tokenAddress: string,
   fromBlock: string,
 ): Promise<Transaction[]> {
   const transactions: Transaction[] = [];
@@ -207,7 +182,8 @@ async function checkIncomingERC20Transfers(
   const toTopic = transfer20ToTopic(address);
   const cutoff = Date.now() - 15 * 60 * 1000;
 
-  for (const token of KNOWN_TOKENS) {
+  const tokensToCheck = KNOWN_TOKENS.filter(t => t.address.toLowerCase() === tokenAddress.toLowerCase());
+  for (const token of tokensToCheck) {
     try {
       const logs = await rpcCall("eth_getLogs", [{
         fromBlock,
@@ -312,9 +288,9 @@ async function pollWallets() {
       : "0x" + Math.max(latestBlock - 50, 0).toString(16);
 
     const [depoBal, usaBal, europaBal] = await Promise.all([
-      fetchTotalUSDBalance(WALLETS.depo.address, true, WALLETS.depo.tokenAddress),
-      fetchTotalUSDBalance(WALLETS.usa.address, false),
-      fetchTotalUSDBalance(WALLETS.eropa.address, false),
+      fetchUSDCBalance(WALLETS.depo.address, WALLETS.depo.tokenAddress),
+      fetchUSDCBalance(WALLETS.usa.address, WALLETS.usa.tokenAddress),
+      fetchUSDCBalance(WALLETS.eropa.address, WALLETS.eropa.tokenAddress),
     ]);
 
     cachedBalances = {
@@ -343,14 +319,12 @@ async function pollWallets() {
     };
 
     if (latestBlock > lastCheckedBlock) {
-      const [usaErc20, europaErc20, usaNative, europaNative] = await Promise.all([
-        checkIncomingERC20Transfers("usa", WALLETS.usa.address, fromBlock),
-        checkIncomingERC20Transfers("eropa", WALLETS.eropa.address, fromBlock),
-        checkIncomingNativeCelo("usa", WALLETS.usa.address, fromBlock),
-        checkIncomingNativeCelo("eropa", WALLETS.eropa.address, fromBlock),
+      const [usaErc20, europaErc20] = await Promise.all([
+        checkIncomingERC20Transfers("usa", WALLETS.usa.address, WALLETS.usa.tokenAddress, fromBlock),
+        checkIncomingERC20Transfers("eropa", WALLETS.eropa.address, WALLETS.eropa.tokenAddress, fromBlock),
       ]);
 
-      const newTxns = [...usaErc20, ...europaErc20, ...usaNative, ...europaNative];
+      const newTxns = [...usaErc20, ...europaErc20];
       for (const tx of newTxns) seenTxHashes.add(tx.hash);
 
       if (newTxns.length > 0) {
