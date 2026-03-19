@@ -1,20 +1,33 @@
 import React, { useState } from "react";
-import { useGetWalletBalances } from "@workspace/api-client-react";
+import { useGetWalletBalances, useRefreshWallets } from "@workspace/api-client-react";
 import { WalletCard } from "@/components/WalletCard";
 import { AudioNotifier } from "@/components/AudioNotifier";
-import { Activity, ShieldCheck, Power, AlertCircle } from "lucide-react";
+import { Activity, ShieldCheck, Power, AlertCircle, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 
 export function Dashboard() {
   const [hasInteracted, setHasInteracted] = useState(false);
 
-  // Poll balances every 30 seconds
-  const { data, isLoading, isError, error } = useGetWalletBalances({
+  const { data, isLoading, isError, refetch } = useGetWalletBalances({
     query: {
       refetchInterval: 30000,
     }
   });
+
+  const refreshMutation = useRefreshWallets({
+    mutation: {
+      onSuccess: () => {
+        refetch();
+      }
+    }
+  });
+
+  const handleManualRefresh = () => {
+    refreshMutation.mutate({});
+  };
+
+  const isRefreshing = refreshMutation.isPending;
 
   return (
     <div className="min-h-screen bg-background relative overflow-x-hidden">
@@ -37,14 +50,14 @@ export function Dashboard() {
               </div>
               <h2 className="font-display text-2xl font-bold text-foreground mb-4">Initialize Monitor</h2>
               <p className="text-muted-foreground mb-8">
-                To enable persistent background polling and audio notifications for incoming large transactions, please start the monitor.
+                Untuk mengaktifkan pemantauan real-time dan notifikasi suara saat ada transaksi masuk besar, klik mulai.
               </p>
               <button
                 onClick={() => setHasInteracted(true)}
                 className="w-full py-4 px-6 rounded-2xl bg-primary text-primary-foreground font-bold text-lg
                   shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-1 transition-all duration-300"
               >
-                Start Monitoring
+                Mulai Monitoring
               </button>
             </motion.div>
           </motion.div>
@@ -68,8 +81,8 @@ export function Dashboard() {
               </div>
             </div>
 
-            <div className="flex items-center gap-6">
-              {/* Last Polled Status */}
+            <div className="flex items-center gap-4">
+              {/* Status */}
               <div className="hidden md:flex items-center gap-2 text-sm">
                 <span className="text-muted-foreground">Status:</span>
                 {isLoading ? (
@@ -103,14 +116,29 @@ export function Dashboard() {
           <div>
             <h2 className="font-display text-3xl font-bold text-foreground">Wallet Balances</h2>
             <p className="text-muted-foreground mt-2">
-              Monitoring 3 core wallets on the CELO network. Updating automatically every 30s.
+              Memantau 3 wallet di jaringan CELO. Update otomatis setiap 30 detik.
             </p>
           </div>
-          {data?.lastPolled && (
-            <div className="text-sm font-mono text-muted-foreground bg-secondary/50 px-3 py-1.5 rounded-lg border border-border">
-              Server Poll: {format(new Date(data.lastPolled), 'HH:mm:ss')}
-            </div>
-          )}
+          
+          <div className="flex items-center gap-3">
+            {data?.lastPolled && (
+              <div className="text-sm font-mono text-muted-foreground bg-secondary/50 px-3 py-1.5 rounded-lg border border-border">
+                Poll: {format(new Date(data.lastPolled), 'HH:mm:ss')}
+              </div>
+            )}
+            {/* Manual Refresh Button */}
+            <button
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 
+                border border-primary/30 text-primary font-semibold text-sm
+                transition-all duration-200 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+              title="Refresh sekarang"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              {isRefreshing ? 'Refreshing...' : 'Refresh'}
+            </button>
+          </div>
         </div>
 
         {isError && (
@@ -118,16 +146,16 @@ export function Dashboard() {
             <AlertCircle className="w-6 h-6 flex-shrink-0 mt-0.5" />
             <div>
               <h3 className="font-bold text-lg">Connection Error</h3>
-              <p className="text-sm opacity-90 mt-1">Failed to fetch wallet balances. The server might be unreachable or syncing. We will automatically retry.</p>
+              <p className="text-sm opacity-90 mt-1">Gagal mengambil data wallet. Server mungkin tidak tersedia. Akan dicoba ulang otomatis.</p>
             </div>
           </div>
         )}
 
         {/* Dashboard Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-          <WalletCard type="depo" data={data?.depo} isLoading={isLoading} />
-          <WalletCard type="usa" data={data?.usa} isLoading={isLoading} />
-          <WalletCard type="eropa" data={data?.eropa} isLoading={isLoading} />
+          <WalletCard type="depo" data={data?.depo} isLoading={isLoading || isRefreshing} />
+          <WalletCard type="usa" data={data?.usa} isLoading={isLoading || isRefreshing} />
+          <WalletCard type="eropa" data={data?.eropa} isLoading={isLoading || isRefreshing} />
         </div>
 
       </main>

@@ -45,6 +45,35 @@ export const GetWalletBalancesResponse = zod.object({
 });
 
 /**
+ * Triggers an immediate re-poll of all wallets
+ * @summary Force refresh wallet data
+ */
+export const RefreshWalletsResponse = zod.object({
+  depo: zod.object({
+    name: zod.string(),
+    address: zod.string(),
+    balanceUSD: zod.number(),
+    balanceRaw: zod.string(),
+    lastUpdated: zod.string(),
+  }),
+  usa: zod.object({
+    name: zod.string(),
+    address: zod.string(),
+    balanceUSD: zod.number(),
+    balanceRaw: zod.string(),
+    lastUpdated: zod.string(),
+  }),
+  eropa: zod.object({
+    name: zod.string(),
+    address: zod.string(),
+    balanceUSD: zod.number(),
+    balanceRaw: zod.string(),
+    lastUpdated: zod.string(),
+  }),
+  lastPolled: zod.string(),
+});
+
+/**
  * Returns recent incoming transactions >= $1000 for USA and Eropa wallets
  * @summary Get recent large transactions
  */

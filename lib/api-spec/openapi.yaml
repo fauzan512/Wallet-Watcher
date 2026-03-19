@@ -38,6 +38,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WalletBalances"
+  /wallets/refresh:
+    post:
+      operationId: refreshWallets
+      tags: [wallets]
+      summary: Force refresh wallet data
+      description: Triggers an immediate re-poll of all wallets
+      responses:
+        "200":
+          description: Refresh triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalances"
   /wallets/transactions/recent:
     get:
       operationId: getRecentTransactions

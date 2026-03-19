@@ -5,10 +5,13 @@
  * CELO Wallet Monitor API
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
@@ -179,6 +182,88 @@ export function useGetWalletBalances<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * Triggers an immediate re-poll of all wallets
+ * @summary Force refresh wallet data
+ */
+export const getRefreshWalletsUrl = () => {
+  return `/api/wallets/refresh`;
+};
+
+export const refreshWallets = async (
+  options?: RequestInit,
+): Promise<WalletBalances> => {
+  return customFetch<WalletBalances>(getRefreshWalletsUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRefreshWalletsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshWallets>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof refreshWallets>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["refreshWallets"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof refreshWallets>>,
+    void
+  > = () => {
+    return refreshWallets(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RefreshWalletsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof refreshWallets>>
+>;
+
+export type RefreshWalletsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Force refresh wallet data
+ */
+export const useRefreshWallets = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshWallets>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof refreshWallets>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getRefreshWalletsMutationOptions(options));
+};
 
 /**
  * Returns recent incoming transactions >= $1000 for USA and Eropa wallets
