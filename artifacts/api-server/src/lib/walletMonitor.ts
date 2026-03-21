@@ -1,35 +1,36 @@
 const CELO_RPC = "https://forno.celo.org";
-const CELO_DECIMALS = 18;
 
-const KNOWN_TOKENS: { address: string; symbol: string; decimals: number; isStable: boolean }[] = [
-  { address: "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e", symbol: "USDT", decimals: 6, isStable: true },
-  { address: "0xcebA9300f2b948710d2653dD7B07f33A8B32118C", symbol: "USDC", decimals: 6, isStable: true },
-  { address: "0x765DE816845861e75A25fCA122bb6898B8B1282a", symbol: "cUSD", decimals: 18, isStable: true },
-  { address: "0xD8763CBa276a3738E6DE85b4b3bF5FDed6D6cA73", symbol: "cEUR", decimals: 18, isStable: false },
-  { address: "0xe8537a3d056DA446677B9E9d6c5dB704EaAb4787", symbol: "cREAL", decimals: 18, isStable: false },
-];
-
-const DEPO_TOKEN = "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e";
+const USDT_TOKEN = "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e";
 const USDC_TOKEN = "0xceba9300f2b948710d2653dd7b07f33a8b32118c";
 
 const WALLETS = {
   depo: {
-    name: "Wallet Depo",
+    name: "Depo USDT",
     address: "0xcb205d7ca9840393f43941ddeac6a7bf8ded4c5a",
-    tokenAddress: DEPO_TOKEN,
-    isToken: true,
+    tokenAddress: USDT_TOKEN,
+    tokenSymbol: "USDT",
+    decimals: 6,
+  },
+  depoUsdc: {
+    name: "Depo USDC",
+    address: "0xcb205d7ca9840393f43941ddeac6a7bf8ded4c5a",
+    tokenAddress: USDC_TOKEN,
+    tokenSymbol: "USDC",
+    decimals: 6,
   },
   usa: {
     name: "Wallet USA",
     address: "0x74667d9edd871150ce38ebc26355758ba31f44b5",
     tokenAddress: USDC_TOKEN,
-    isToken: true,
+    tokenSymbol: "USDC",
+    decimals: 6,
   },
   eropa: {
     name: "Wallet Eropa",
     address: "0x65cc602e616ca786bdb4bab00a6272060f0082fb",
     tokenAddress: USDC_TOKEN,
-    isToken: true,
+    tokenSymbol: "USDC",
+    decimals: 6,
   },
 } as const;
 
@@ -50,10 +51,12 @@ interface Transaction {
   amountRaw: string;
   timestamp: string;
   from: string;
+  tokenSymbol: string;
 }
 
 interface WalletBalances {
   depo: WalletInfo;
+  depoUsdc: WalletInfo;
   usa: WalletInfo;
   eropa: WalletInfo;
   lastPolled: string;
@@ -70,9 +73,7 @@ let cachedTransactions: RecentTransactions = {
   lastChecked: new Date().toISOString(),
 };
 
-let seenTxHashes = new Set<string>();
-let celoUsdPrice = 0.75;
-let eurUsdRate = 1.08;
+const seenTxHashes = new Set<string>();
 let lastCheckedBlock = 0;
 let isPolling = false;
 
@@ -88,59 +89,31 @@ async function rpcCall(method: string, params: unknown[]): Promise<unknown> {
   return data.result;
 }
 
-function hexToDecimal(hex: string): bigint {
+function hexToBigInt(hex: string): bigint {
   if (!hex || hex === "0x") return 0n;
   return BigInt(hex);
 }
 
-function balanceOf20(walletAddress: string): string {
+function balanceOfData(walletAddress: string): string {
   const addr = walletAddress.toLowerCase().replace("0x", "").padStart(64, "0");
   return "0x70a08231" + addr;
 }
 
-function transfer20ToTopic(walletAddress: string): string {
+function toTransferTopic(walletAddress: string): string {
   return "0x000000000000000000000000" + walletAddress.toLowerCase().replace("0x", "");
 }
 
-async function fetchPrices(): Promise<void> {
+async function fetchTokenBalance(walletAddress: string, tokenAddress: string, decimals: number): Promise<{ usd: number; raw: string }> {
   try {
-    const resp = await fetch(
-      "https://api.coingecko.com/api/v3/simple/price?ids=celo,euro&vs_currencies=usd",
-      { signal: AbortSignal.timeout(8000) }
-    );
-    if (!resp.ok) return;
-    const data = await resp.json() as { celo?: { usd?: number }; euro?: { usd?: number } };
-    if (data.celo?.usd) celoUsdPrice = data.celo.usd;
-    if (data.euro?.usd) eurUsdRate = data.euro.usd;
-  } catch {
-    // Keep old price
-  }
-}
-
-async function fetchTokenBalance(walletAddress: string, tokenAddress: string, decimals: number): Promise<number> {
-  try {
-    const data = balanceOf20(walletAddress);
+    const data = balanceOfData(walletAddress);
     const result = await rpcCall("eth_call", [{ to: tokenAddress, data }, "latest"]) as string;
-    if (!result || result === "0x") return 0;
-    return Number(hexToDecimal(result)) / Math.pow(10, decimals);
+    if (!result || result === "0x") return { usd: 0, raw: "0" };
+    const raw = hexToBigInt(result).toString();
+    const usd = Number(hexToBigInt(result)) / Math.pow(10, decimals);
+    return { usd, raw };
   } catch {
-    return 0;
+    return { usd: 0, raw: "0" };
   }
-}
-
-async function fetchNativeBalance(address: string): Promise<number> {
-  try {
-    const result = await rpcCall("eth_getBalance", [address, "latest"]) as string;
-    return Number(hexToDecimal(result)) / Math.pow(10, CELO_DECIMALS);
-  } catch {
-    return 0;
-  }
-}
-
-async function fetchUSDCBalance(address: string, tokenAddress: string): Promise<{ usd: number; raw: string }> {
-  const bal = await fetchTokenBalance(address, tokenAddress, 6);
-  const rawVal = Math.round(bal * 1e6).toString();
-  return { usd: bal, raw: rawVal };
 }
 
 async function getLatestBlock(): Promise<number> {
@@ -171,160 +144,90 @@ async function getTxFrom(txHash: string): Promise<string> {
   }
 }
 
-async function checkIncomingERC20Transfers(
+async function checkIncomingERC20(
   walletKey: WalletKey,
   address: string,
   tokenAddress: string,
+  tokenSymbol: string,
+  decimals: number,
   fromBlock: string,
+  minUSD: number,
 ): Promise<Transaction[]> {
-  const transactions: Transaction[] = [];
   const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-  const toTopic = transfer20ToTopic(address);
-  const cutoff = Date.now() - 15 * 60 * 1000;
+  const toTopic = toTransferTopic(address);
+  const cutoffMs = Date.now() - 5 * 60 * 1000;
+  const results: Transaction[] = [];
 
-  const tokensToCheck = KNOWN_TOKENS.filter(t => t.address.toLowerCase() === tokenAddress.toLowerCase());
-  for (const token of tokensToCheck) {
-    try {
-      const logs = await rpcCall("eth_getLogs", [{
-        fromBlock,
-        toBlock: "latest",
-        address: token.address,
-        topics: [TRANSFER_TOPIC, null, toTopic],
-      }]) as Array<{ transactionHash: string; data: string; blockNumber: string }>;
-
-      if (!Array.isArray(logs)) continue;
-
-      for (const log of logs) {
-        if (seenTxHashes.has(log.transactionHash)) continue;
-
-        const blockTimestamp = await getBlockTimestamp(log.blockNumber);
-        const txTime = blockTimestamp * 1000;
-        if (txTime < cutoff) continue;
-
-        const raw = hexToDecimal(log.data).toString();
-        const amount = Number(hexToDecimal(log.data)) / Math.pow(10, token.decimals);
-        let usdValue = 0;
-        if (token.isStable) {
-          usdValue = token.symbol === "cEUR" ? amount * eurUsdRate : amount;
-        } else {
-          usdValue = amount * celoUsdPrice;
-        }
-
-        if (usdValue < 1000) continue;
-
-        const from = await getTxFrom(log.transactionHash);
-        transactions.push({
-          wallet: walletKey,
-          hash: log.transactionHash,
-          amountUSD: usdValue,
-          amountRaw: raw,
-          timestamp: new Date(txTime).toISOString(),
-          from,
-        });
-      }
-    } catch {
-      // Ignore per-token errors
-    }
-  }
-  return transactions;
-}
-
-async function checkIncomingNativeCelo(
-  walletKey: WalletKey,
-  address: string,
-  fromBlock: string,
-): Promise<Transaction[]> {
-  const transactions: Transaction[] = [];
   try {
-    const cutoff = Date.now() - 15 * 60 * 1000;
-    const latestBlock = parseInt((await rpcCall("eth_blockNumber", [])) as string, 16);
-    const fromBlockNum = parseInt(fromBlock, 16);
-    const checkCount = Math.min(latestBlock - fromBlockNum + 1, 15);
+    const logs = await rpcCall("eth_getLogs", [{
+      fromBlock,
+      toBlock: "latest",
+      address: tokenAddress,
+      topics: [TRANSFER_TOPIC, null, toTopic],
+    }]) as Array<{ transactionHash: string; data: string; blockNumber: string }>;
 
-    for (let i = 0; i < checkCount; i++) {
-      const blockNum = latestBlock - i;
-      const blockHex = "0x" + blockNum.toString(16);
-      const block = await rpcCall("eth_getBlockByNumber", [blockHex, true]) as {
-        transactions: Array<{ hash: string; to: string | null; from: string; value: string }>;
-        timestamp: string;
-      } | null;
+    if (!Array.isArray(logs)) return results;
 
-      if (!block?.transactions) continue;
-      const blockTime = parseInt(block.timestamp, 16) * 1000;
-      if (blockTime < cutoff) break;
+    for (const log of logs) {
+      if (seenTxHashes.has(log.transactionHash)) continue;
+      const blockTimestamp = await getBlockTimestamp(log.blockNumber);
+      const txTimeMs = blockTimestamp * 1000;
+      if (txTimeMs < cutoffMs) continue;
 
-      for (const tx of block.transactions) {
-        if (!tx.to || tx.to.toLowerCase() !== address.toLowerCase()) continue;
-        if (seenTxHashes.has(tx.hash)) continue;
+      const raw = hexToBigInt(log.data).toString();
+      const amount = Number(hexToBigInt(log.data)) / Math.pow(10, decimals);
+      if (amount < minUSD) continue;
 
-        const celoAmount = Number(hexToDecimal(tx.value)) / Math.pow(10, CELO_DECIMALS);
-        const usdValue = celoAmount * celoUsdPrice;
-        if (usdValue < 1000) continue;
-
-        transactions.push({
-          wallet: walletKey,
-          hash: tx.hash,
-          amountUSD: usdValue,
-          amountRaw: tx.value,
-          timestamp: new Date(blockTime).toISOString(),
-          from: tx.from,
-        });
-      }
+      const from = await getTxFrom(log.transactionHash);
+      results.push({
+        wallet: walletKey,
+        hash: log.transactionHash,
+        amountUSD: amount,
+        amountRaw: raw,
+        timestamp: new Date(txTimeMs).toISOString(),
+        from,
+        tokenSymbol,
+      });
     }
   } catch (err) {
-    console.error(`[WalletMonitor] Native CELO check error for ${walletKey}:`, err);
+    console.error(`[WalletMonitor] ERC20 check error (${walletKey}):`, err);
   }
-  return transactions;
+  return results;
 }
 
 async function pollWallets() {
   if (isPolling) return;
   isPolling = true;
   try {
-    await fetchPrices();
     const latestBlock = await getLatestBlock();
     const fromBlock = lastCheckedBlock > 0
-      ? "0x" + Math.max(lastCheckedBlock - 5, 0).toString(16)
-      : "0x" + Math.max(latestBlock - 50, 0).toString(16);
+      ? "0x" + Math.max(lastCheckedBlock - 2, 0).toString(16)
+      : "0x" + Math.max(latestBlock - 20, 0).toString(16);
 
-    const [depoBal, usaBal, europaBal] = await Promise.all([
-      fetchUSDCBalance(WALLETS.depo.address, WALLETS.depo.tokenAddress),
-      fetchUSDCBalance(WALLETS.usa.address, WALLETS.usa.tokenAddress),
-      fetchUSDCBalance(WALLETS.eropa.address, WALLETS.eropa.tokenAddress),
+    const [depoBal, depoUsdcBal, usaBal, europaBal] = await Promise.all([
+      fetchTokenBalance(WALLETS.depo.address, WALLETS.depo.tokenAddress, WALLETS.depo.decimals),
+      fetchTokenBalance(WALLETS.depoUsdc.address, WALLETS.depoUsdc.tokenAddress, WALLETS.depoUsdc.decimals),
+      fetchTokenBalance(WALLETS.usa.address, WALLETS.usa.tokenAddress, WALLETS.usa.decimals),
+      fetchTokenBalance(WALLETS.eropa.address, WALLETS.eropa.tokenAddress, WALLETS.eropa.decimals),
     ]);
 
     cachedBalances = {
-      depo: {
-        name: WALLETS.depo.name,
-        address: WALLETS.depo.address,
-        balanceUSD: depoBal.usd,
-        balanceRaw: depoBal.raw,
-        lastUpdated: new Date().toISOString(),
-      },
-      usa: {
-        name: WALLETS.usa.name,
-        address: WALLETS.usa.address,
-        balanceUSD: usaBal.usd,
-        balanceRaw: usaBal.raw,
-        lastUpdated: new Date().toISOString(),
-      },
-      eropa: {
-        name: WALLETS.eropa.name,
-        address: WALLETS.eropa.address,
-        balanceUSD: europaBal.usd,
-        balanceRaw: europaBal.raw,
-        lastUpdated: new Date().toISOString(),
-      },
+      depo: { name: WALLETS.depo.name, address: WALLETS.depo.address, balanceUSD: depoBal.usd, balanceRaw: depoBal.raw, lastUpdated: new Date().toISOString() },
+      depoUsdc: { name: WALLETS.depoUsdc.name, address: WALLETS.depoUsdc.address, balanceUSD: depoUsdcBal.usd, balanceRaw: depoUsdcBal.raw, lastUpdated: new Date().toISOString() },
+      usa: { name: WALLETS.usa.name, address: WALLETS.usa.address, balanceUSD: usaBal.usd, balanceRaw: usaBal.raw, lastUpdated: new Date().toISOString() },
+      eropa: { name: WALLETS.eropa.name, address: WALLETS.eropa.address, balanceUSD: europaBal.usd, balanceRaw: europaBal.raw, lastUpdated: new Date().toISOString() },
       lastPolled: new Date().toISOString(),
     };
 
     if (latestBlock > lastCheckedBlock) {
-      const [usaErc20, europaErc20] = await Promise.all([
-        checkIncomingERC20Transfers("usa", WALLETS.usa.address, WALLETS.usa.tokenAddress, fromBlock),
-        checkIncomingERC20Transfers("eropa", WALLETS.eropa.address, WALLETS.eropa.tokenAddress, fromBlock),
+      const [usaIncoming, europaIncoming, depoUsdt, depoUsdc] = await Promise.all([
+        checkIncomingERC20("usa", WALLETS.usa.address, WALLETS.usa.tokenAddress, WALLETS.usa.tokenSymbol, WALLETS.usa.decimals, fromBlock, 1000),
+        checkIncomingERC20("eropa", WALLETS.eropa.address, WALLETS.eropa.tokenAddress, WALLETS.eropa.tokenSymbol, WALLETS.eropa.decimals, fromBlock, 1000),
+        checkIncomingERC20("depo", WALLETS.depo.address, WALLETS.depo.tokenAddress, WALLETS.depo.tokenSymbol, WALLETS.depo.decimals, fromBlock, 1000),
+        checkIncomingERC20("depoUsdc", WALLETS.depoUsdc.address, WALLETS.depoUsdc.tokenAddress, WALLETS.depoUsdc.tokenSymbol, WALLETS.depoUsdc.decimals, fromBlock, 1000),
       ]);
 
-      const newTxns = [...usaErc20, ...europaErc20];
+      const newTxns = [...usaIncoming, ...europaIncoming, ...depoUsdt, ...depoUsdc];
       for (const tx of newTxns) seenTxHashes.add(tx.hash);
 
       if (newTxns.length > 0) {
@@ -332,14 +235,14 @@ async function pollWallets() {
           transactions: [...newTxns, ...cachedTransactions.transactions].slice(0, 50),
           lastChecked: new Date().toISOString(),
         };
-        console.log(`[WalletMonitor] NEW TXNs: ${newTxns.map(t => `${t.wallet} $${t.amountUSD.toFixed(2)}`).join(", ")}`);
+        console.log(`[WalletMonitor] NEW: ${newTxns.map(t => `${t.wallet}(${t.tokenSymbol}) $${t.amountUSD.toFixed(2)}`).join(", ")}`);
       } else {
         cachedTransactions = { ...cachedTransactions, lastChecked: new Date().toISOString() };
       }
     }
 
     lastCheckedBlock = latestBlock;
-    console.log(`[WalletMonitor] block=${latestBlock} | Depo: $${depoBal.usd.toFixed(2)} | USA: $${usaBal.usd.toFixed(2)} | Eropa: $${europaBal.usd.toFixed(2)} | CELO=$${celoUsdPrice.toFixed(4)}`);
+    console.log(`[WalletMonitor] block=${latestBlock} | DepoUSDT: $${depoBal.usd.toFixed(2)} | DepoUSDC: $${depoUsdcBal.usd.toFixed(2)} | USA: $${usaBal.usd.toFixed(2)} | Eropa: $${europaBal.usd.toFixed(2)}`);
   } catch (err) {
     console.error("[WalletMonitor] Poll error:", err);
   } finally {
@@ -372,6 +275,7 @@ export function getDefaultBalances(): WalletBalances {
   const now = new Date().toISOString();
   return {
     depo: { name: WALLETS.depo.name, address: WALLETS.depo.address, balanceUSD: 0, balanceRaw: "0", lastUpdated: now },
+    depoUsdc: { name: WALLETS.depoUsdc.name, address: WALLETS.depoUsdc.address, balanceUSD: 0, balanceRaw: "0", lastUpdated: now },
     usa: { name: WALLETS.usa.name, address: WALLETS.usa.address, balanceUSD: 0, balanceRaw: "0", lastUpdated: now },
     eropa: { name: WALLETS.eropa.name, address: WALLETS.eropa.address, balanceUSD: 0, balanceRaw: "0", lastUpdated: now },
     lastPolled: now,

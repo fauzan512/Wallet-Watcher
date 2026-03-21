@@ -8,7 +8,6 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -16,7 +15,6 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * Returns current balances for all monitored wallets
  * @summary Get all wallet balances
  */
 export const GetWalletBalancesResponse = zod.object({
@@ -27,6 +25,13 @@ export const GetWalletBalancesResponse = zod.object({
     balanceRaw: zod.string(),
     lastUpdated: zod.string(),
   }),
+  depoUsdc: zod.object({
+    name: zod.string(),
+    address: zod.string(),
+    balanceUSD: zod.number(),
+    balanceRaw: zod.string(),
+    lastUpdated: zod.string(),
+  }),
   usa: zod.object({
     name: zod.string(),
     address: zod.string(),
@@ -45,7 +50,6 @@ export const GetWalletBalancesResponse = zod.object({
 });
 
 /**
- * Triggers an immediate re-poll of all wallets
  * @summary Force refresh wallet data
  */
 export const RefreshWalletsResponse = zod.object({
@@ -56,6 +60,13 @@ export const RefreshWalletsResponse = zod.object({
     balanceRaw: zod.string(),
     lastUpdated: zod.string(),
   }),
+  depoUsdc: zod.object({
+    name: zod.string(),
+    address: zod.string(),
+    balanceUSD: zod.number(),
+    balanceRaw: zod.string(),
+    lastUpdated: zod.string(),
+  }),
   usa: zod.object({
     name: zod.string(),
     address: zod.string(),
@@ -74,7 +85,6 @@ export const RefreshWalletsResponse = zod.object({
 });
 
 /**
- * Returns recent incoming transactions >= $1000 for USA and Eropa wallets
  * @summary Get recent large transactions
  */
 export const GetRecentTransactionsResponse = zod.object({
@@ -86,6 +96,7 @@ export const GetRecentTransactionsResponse = zod.object({
       amountRaw: zod.string(),
       timestamp: zod.string(),
       from: zod.string(),
+      tokenSymbol: zod.string(),
     }),
   ),
   lastChecked: zod.string(),

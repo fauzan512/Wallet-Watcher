@@ -9,6 +9,7 @@ import type { WalletInfo } from "./walletInfo";
 
 export interface WalletBalances {
   depo: WalletInfo;
+  depoUsdc: WalletInfo;
   usa: WalletInfo;
   eropa: WalletInfo;
   lastPolled: string;

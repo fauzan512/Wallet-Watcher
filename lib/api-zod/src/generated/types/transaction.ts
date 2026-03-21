@@ -13,4 +13,5 @@ export interface Transaction {
   amountRaw: string;
   timestamp: string;
   from: string;
+  tokenSymbol: string;
 }

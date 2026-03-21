@@ -17,7 +17,6 @@ paths:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -30,7 +29,6 @@ paths:
       operationId: getWalletBalances
       tags: [wallets]
       summary: Get all wallet balances
-      description: Returns current balances for all monitored wallets
       responses:
         "200":
           description: Wallet balances
@@ -43,7 +41,6 @@ paths:
       operationId: refreshWallets
       tags: [wallets]
       summary: Force refresh wallet data
-      description: Triggers an immediate re-poll of all wallets
       responses:
         "200":
           description: Refresh triggered
@@ -56,7 +53,6 @@ paths:
       operationId: getRecentTransactions
       tags: [wallets]
       summary: Get recent large transactions
-      description: Returns recent incoming transactions >= $1000 for USA and Eropa wallets
       responses:
         "200":
           description: Recent transactions
@@ -97,6 +93,8 @@ components:
       properties:
         depo:
           $ref: "#/components/schemas/WalletInfo"
+        depoUsdc:
+          $ref: "#/components/schemas/WalletInfo"
         usa:
           $ref: "#/components/schemas/WalletInfo"
         eropa:
@@ -105,6 +103,7 @@ components:
           type: string
       required:
         - depo
+        - depoUsdc
         - usa
         - eropa
         - lastPolled
@@ -123,6 +122,8 @@ components:
           type: string
         from:
           type: string
+        tokenSymbol:
+          type: string
       required:
         - wallet
         - hash
@@ -130,6 +131,7 @@ components:
         - amountRaw
         - timestamp
         - from
+        - tokenSymbol
     RecentTransactions:
       type: object
       properties:

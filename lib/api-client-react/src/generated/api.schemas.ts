@@ -19,6 +19,7 @@ export interface WalletInfo {
 
 export interface WalletBalances {
   depo: WalletInfo;
+  depoUsdc: WalletInfo;
   usa: WalletInfo;
   eropa: WalletInfo;
   lastPolled: string;
@@ -31,6 +32,7 @@ export interface Transaction {
   amountRaw: string;
   timestamp: string;
   from: string;
+  tokenSymbol: string;
 }
 
 export interface RecentTransactions {
